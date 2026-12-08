@@ -543,20 +543,6 @@ case: cast IH=> //.
 by case: (eval_expr _ _ _)=> *; rewrite namesvE fsub0set.
 Qed.
 
-(* Not provided by rocq-nom. *)
-Lemma namesmE (T S : decNominalOrdType) (m : {fmap T -> S}) :
-  names m = names (domm m) `|` names (codomm m).
-Proof.
-apply/eq_fset=> n; apply/namesmP/fsetUP.
-- case=> x x_dom; case/dommP: (x_dom) => y mx.
-  rewrite mx in_fsetU => /orP [nx|ny]; [left|right]; apply/namesfsP.
-    by exists x.
-  by exists y => //; apply/codommP; exists x.
-case=> [/namesfsP [x x_dom nx]|/namesfsP [y /codommP [x mx] ny]].
-  by exists x; rewrite // in_fsetU nx.
-by exists x; [apply/dommP; exists y|rewrite mx in_fsetU ny orbT].
-Qed.
-
 Lemma domm_mkblock i vs :
   domm (mkblock i vs) = fset [seq (i, Posz n) | n <- iota 0 (size vs)].
 Proof.

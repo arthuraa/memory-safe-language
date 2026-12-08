@@ -29,11 +29,6 @@ Implicit Type (e : expr) (c : com) (ls : locals) (h : heap)
               (s : state) (π : {fperm name}) (v : value)
               (P Q R : state -> Prop).
 
-(** [allr Q rx] holds when [Q] holds for every representative of [rx].  [Q]
-    need not be finitely supported, so we cannot use [elimr]. *)
-Definition allr P (rx : restr state) :=
-  forall A s, rx = Restr A s -> P s.
-
 Definition triple P c Q :=
   forall s k, vars_c c `<=` domm s.1 ->
               P s ->
@@ -58,27 +53,15 @@ Definition ind_vars (xs : {fset string}) P :=
                s.2 = s'.2 ->
                P s'.
 
-Lemma namesm0 (T S : decNominalOrdType) : names (@emptym T S) = fset0.
-Proof. by apply/eqP; rewrite -fsubset0; apply/names_fsubsetP; solve_supp. Qed.
-
-(** Renaming a representative of a restriction gives another representative. *)
-Lemma allr_rename P A s π :
-  allr P (Restr A s) ->
-  finsupp π `#` names s `\` A ->
-  P (rename π s).
-Proof.
-move=> Ps dis; apply: (Ps (rename π A)).
-rewrite -[LHS](@renameJ _ π) ?namesrE //.
-by rewrite (rename_funEV2 (Restr_eqvar _)).
-Qed.
-
 Lemma names_lift π A ls h1 h2 :
   names (domm h1) `#` names (domm h2) ->
   finsupp π `#` names (ls, unionm h1 h2) `\` A ->
   finsupp π `#` names (ls, h1) `\` A /\ finsupp π `#` names (ls, h2) `\` A.
 Proof.
 move=> dis; rewrite !namespE /= (namesm_union_disjoint (fdisjoint_names_domm dis)).
-rewrite !fsetDUl !fdisjointUr.
+(* Bounded: !fsetDUl would also unfold [names] of the maps, which makes the
+   rest of the proof take ~18 s instead of ~2 s. *)
+rewrite 4!fsetDUl !fdisjointUr.
 by case/andP=> [-> /andP [-> ->]]; split.
 Qed.
 
@@ -98,7 +81,7 @@ apply: (ind _ _ ph2) => //= x nin_x.
 have := mod_vars_cP ev nin_x.
 set f := (X in mapr X).
 have fsf : supp f fset0 by rewrite /f; solve_supp.
-rewrite (maprE _ fsf) ?fdisjoint0s // /f /=.
+rewrite (maprE fsf) ?fdisjoint0s // /f /=.
 case/esym/Restr_eq0 => e dis_x.
 rewrite renamemE renameT -e renameJ //.
 apply: fdisjointSr dis_ls'.
@@ -136,19 +119,18 @@ case ev: (eval_com c (ls, h1) k)=> [rs'| |] //=; first last.
   by rewrite (@frame_loop _ (ls, h1) (emptym, h2)).
 move=> Q_rs'; rewrite (@frame_ok _ (ls, h1) (emptym, h2) _ _ sub dis ev).
 set g := (X in mapr X).
-have fsg : supp g (names ((emptym, h2) : state)) by rewrite /g; solve_supp.
-case: rs' / (restrP (names (ls, h1) `|` names ((emptym, h2) : state)) rs')
+have fsg : supp g (names h2) by rewrite /g; solve_supp.
+case: rs' / (restrP (names (ls, h1) `|` names h2) rs')
           Q_rs' ev => /= A [ls' h1'] dis'' sub' Q_rs' ev.
 move: dis''; rewrite fdisjointUl=> /andP [dis1 dis2].
-rewrite (maprE _ fsg) // /g /= /stateu /= unionm0.
-rewrite namespE /= namesm0 fset0U in dis2.
+rewrite (maprE fsg) // /g /= /stateu /= unionm0.
 have dis_h1' : names (domm h1') `#` names (domm h2).
   have := @eval_com_blocks (names (domm h2)) (ls, h1) c k dis.
   set P' := (X in pbind_res X).
   have fsP : supp P' (names (domm h2)) by rewrite /P'; solve_supp.
   have disA : names (domm h2) `#` A.
     by apply: fdisjointSl dis2; apply/names_fsubsetP; solve_supp.
-  by rewrite ev pbind_resE (elimrT _ fsP).
+  by rewrite ev pbind_resE (elimrT fsP).
 exact: sc_lift Q_rs' (frame_R ind ph2 ev dis2) dis_h1'.
 Qed.
 
@@ -176,7 +158,7 @@ Lemma ssc_lift P Q A ls h1 h2 :
 Proof.
 move=> Ph1 Qh2 dis A12 s /Restr_eqP [π ids_π [_ <-]].
 have dis' : names (domm h1) `#` names (domm h2).
-  by apply: fdisjointSl dis; apply/names_fsubsetP; solve_supp.
+  by apply: fdisjointSl dis; rewrite namespE fsubsetU // namesm_domm orbT.
 have [dis_π1 dis_π2] := names_lift dis' ids_π.
 exists (rename π ls), (rename π h1), (rename π h2).
 rewrite renamepE /= (rename_funEV2 (unionm_eqvar _ _)); split=> //.
@@ -195,25 +177,24 @@ rewrite {}e {s} in sub *.
 move/(_ (ls, h1) k sub ph1): t.
 rewrite -{2}[ls]unionm0.
 have dis': names (domm h1) `#` names (domm h2).
-  by apply: fdisjointSl dis; apply/names_fsubsetP; solve_supp.
+  by apply: fdisjointSl dis; rewrite namespE fsubsetU // namesm_domm orbT.
 case ev: (eval_com c (ls, h1) k)=> [rs'| |] //=; first last.
 - by rewrite (@frame_loop _ (ls, h1) (emptym, h2)).
 - by rewrite (@frame_error _ (ls, h1) (emptym, h2)).
 move=> Q_rs'; rewrite (@frame_ok _ (ls, h1) (emptym, h2) _ _ sub dis' ev).
 set g := (X in mapr X).
-have fsg : supp g (names ((emptym, h2) : state)) by rewrite /g; solve_supp.
-case: rs' / (restrP (names (ls, h1) `|` names ((emptym, h2) : state)) rs')
+have fsg : supp g (names h2) by rewrite /g; solve_supp.
+case: rs' / (restrP (names (ls, h1) `|` names h2) rs')
           Q_rs' ev => /= A [ls' h1'] dis'' sub' Q_rs' ev.
 move: dis''; rewrite fdisjointUl=> /andP [dis1 dis2].
-rewrite (maprE _ fsg) // /g /= /stateu /= unionm0.
-rewrite namespE /= namesm0 fset0U in dis2.
+rewrite (maprE fsg) // /g /= /stateu /= unionm0.
 have dis_s1' : names (ls', h1') `#` names (domm h2).
   have: names (eval_com c (ls, h1) k) `<=` names (ls, h1).
     by apply/names_fsubsetP; solve_supp.
   rewrite ev namesresE namesrE fsubDset fsetUC => sub_names.
   apply: fdisjointSl sub_names _.
   rewrite fdisjointUl dis /= fdisjoint_sym.
-  by apply: fdisjointSl dis2; apply/names_fsubsetP; solve_supp.
+  exact: fdisjointSl (namesm_domm h2) dis2.
 exact: ssc_lift Q_rs' (frame_R ind ph2 ev dis2) dis_s1'.
 Qed.
 

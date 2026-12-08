@@ -56,7 +56,7 @@ Lemma hide_pbind_res (T : decNominalOrdType) A A' (P : T -[fs]-> Prop)
 Proof.
 case: rx => [rx| |] //= fs dis.
 rewrite -[hide A' (Done rx)]/(Done (hide A' rx)) 2!pbind_resE.
-by rewrite (elimr_hideT _ fs) // fdisjoint_sym.
+by rewrite (elimr_hideT fs) // fdisjoint_sym.
 Qed.
 
 Lemma pbind_res_bind (T S : decNominalOrdType)
@@ -71,7 +71,7 @@ have [A1 fs1] := nominalP P; have [A2 fs2] := nominalP Q.
 have [A3 fs3] := nominalP f.
 case/(restrP (A1 `|` A2 `|` A3)): rx => /= A4 x.
 rewrite 2!fdisjointUl -andbA => /and3P [dis1 dis2 dis3] sub.
-rewrite pbind_resE (elimrT _ fs1) // => Px.
+rewrite pbind_resE (elimrT fs1) // => Px.
 rewrite (elimrE (Af := A3)) // (hide_pbind_res _ fs2) //.
 exact: Pf.
 Qed.
@@ -152,16 +152,10 @@ Definition eval_step (rec : com -> state -[eq]-> result (restr state))
       else Error
     end.
 
-(* solve_equivariant splits [eval_expr true] into [eval_expr] and [true]
-   before looking for an instance, and [eval_expr] alone is not equivariant.
-   Hide the partial application behind a constant. *)
-Local Definition eval_safe := eval_expr true.
-Local Instance eval_safe_eqvar : Equivariant eval_safe := eval_expr_eqvar.
-
 Global Instance eval_step_eqvar rec c : Equivariant (eval_step rec c).
 Proof.
 have ? : Equivariant rec by solve_equivariant.
-rewrite /eval_step -/eval_safe; solve_equivariant.
+rewrite /eval_step; solve_equivariant.
 Qed.
 
 Global Instance NotYet_fun_eqvar :
@@ -317,7 +311,7 @@ Qed.
 
 Lemma bind_res_Restr k c A s :
   bind_res (eval_com_fun k c) (Done (Restr A s)) = hide A (eval_com c s k).
-Proof. by rewrite /= (elimrE _ (eqfun_eqvar _)) ?fdisjoint0s. Qed.
+Proof. by rewrite /= elimr_eqfun. Qed.
 
 Lemma elimr_eval_com k c A s :
   elimr (eval_com_fun k c) (Restr A s) = hide A (eval_com c s k).
@@ -351,7 +345,7 @@ rewrite ?fsubUset ?fsub1set.
   have [A1 fs1] := nominalP f1; have [A2 fs2] := nominalP f2.
   move: (fresh _) (freshP (A1 `|` A2 `|` names s2)) => i.
   rewrite 2!in_fsetU 2!negb_or => /andP [/andP [i1 i2] i3].
-  rewrite (newE fs1 i1) (newE fs2 i2) -(hide_mapr _ fsg) ?fdisjoint1s //.
+  rewrite (newE fs1 i1) (newE fs2 i2) -(hide_mapr fsg) ?fdisjoint1s //.
   rewrite /f1 /f2 /alloc_body /= maprE0 /=.
   by rewrite setm_union unionmA.
 - move=> sub dis.
@@ -375,18 +369,18 @@ rewrite ?fsubUset ?fsub1set.
   case/(restrP (names s1 `|` names s2)): rs1 ev_c1 => /= A s' dis' sub ev_c1.
   move: dis'; rewrite fdisjointUl => /andP [dis1 dis2].
   have dis2' : A `#` names s2 by rewrite fdisjoint_sym.
-  rewrite (IH _ _ _ sub1 dis ev_c1) (maprE _ fsg) //.
+  rewrite (IH _ _ _ sub1 dis ev_c1) (maprE fsg) //.
   rewrite ?bind_res_Restr ?elimr_eval_com.
   case ev_c2: (eval_com c2 s' k) => [rs2| |] //= [<-] {rs}.
-  rewrite (IH _ _ rs2) //= -?(hide_mapr _ fsg) //.
+  rewrite (IH _ _ rs2) //= -?(hide_mapr fsg) //.
     have := @eval_com_vars s1 c1 k (fsubset_trans (mod_vars_c_subset c1) sub1).
     set P := (X in pbind_res X).
     have fsP : supp P (names s1) by rewrite /P; solve_supp.
-    by rewrite ev_c1 pbind_resE (elimrT _ fsP) //= => ->.
+    by rewrite ev_c1 pbind_resE (elimrT fsP) //= => ->.
   have := @eval_com_blocks (names (domm s2.2)) s1 c1 k dis.
   set P := (X in pbind_res X).
   have fsP : supp P (names s2) by rewrite /P; solve_supp.
-  by rewrite ev_c1 pbind_resE (elimrT _ fsP).
+  by rewrite ev_c1 pbind_resE (elimrT fsP).
 - rewrite -andbA=> /and3P [sub_e sub_c1 sub_c2] dis_h1h2.
   rewrite eval_expr_unionm //; case: eval_expr=> //= b ev_if.
   by rewrite (IH _ _ rs) //; case: (b).
@@ -418,17 +412,17 @@ rewrite ?fsubUset ?fsub1set.
   set g := (X in mapr X).
   have fsg : supp g (names s2) by rewrite /g; solve_supp.
   have disA2' : A `#` names s2 by rewrite fdisjoint_sym.
-  rewrite (maprE _ fsg) //.
+  rewrite (maprE fsg) //.
   rewrite ?bind_res_Restr ?elimr_eval_com.
   case ev_c2: (eval_com c2 s1' k)=> //= _; rewrite IH //.
     have := @eval_com_vars s1 c1 k (fsubset_trans (mod_vars_c_subset c1) c1_ls1).
     set P := (X in pbind_res X).
     have fsP : supp P (names s1) by rewrite /P; solve_supp.
-    by rewrite ev_c1 pbind_resE (elimrT _ fsP) //= => ->.
+    by rewrite ev_c1 pbind_resE (elimrT fsP) //= => ->.
   have := @eval_com_blocks (names (domm s2.2)) s1 c1 k dis_h1_h2.
   set P := (X in pbind_res X).
   have fsP : supp P (names s2) by rewrite /P; solve_supp.
-  by rewrite ev_c1 pbind_resE (elimrT _ fsP).
+  by rewrite ev_c1 pbind_resE (elimrT fsP).
 - rewrite -andbA => /and3P [e_ls1 c1_ls1 c2_ls2] dis_h1_h2.
   rewrite eval_expr_unionm //=; case: eval_expr=> //= b ev_if.
   by rewrite IH //; case: (b).
@@ -491,12 +485,12 @@ rewrite ?fsubUset ?fsub1set.
   case/(restrP (names s1 `|` names s2)): rs' ev_c1=> A s1' dis' _ ev_c1.
   move: dis'; rewrite fdisjointUl=> /andP [dis_s1_A dis_s2_A].
   have dis_s2_A' : A `#` names s2 by rewrite fdisjoint_sym.
-  rewrite (maprE _ fsg) // ?bind_res_Restr ?elimr_eval_com.
+  rewrite (maprE fsg) // ?bind_res_Restr ?elimr_eval_com.
   case ev_c2: (eval_com c2 s1' k)=> //= _; rewrite IH //.
     have := @eval_com_vars s1 c1 k (fsubset_trans (mod_vars_c_subset c1) c1_ls1).
     set P := (X in pbind_res X).
     have fsP : supp P (names s1) by rewrite /P; solve_supp.
-    by rewrite ev_c1 pbind_resE (elimrT _ fsP) //= => ->.
+    by rewrite ev_c1 pbind_resE (elimrT fsP) //= => ->.
   have: names (eval_com c1 s1 k) `<=` names s1.
     by apply/names_fsubsetP; solve_supp.
   rewrite ev_c1 namesresE namesrE fsubDset => sub_s1'.
@@ -592,7 +586,7 @@ rewrite ?in_fset1.
   set g := (X in new X); have [Ag fsg] := nominalP g.
   move: (fresh _) (freshP (Ag `|` names s)) => i.
   rewrite in_fsetU negb_or => /andP [i_g i_s].
-  rewrite (newE fsg i_g) -(hide_mapr _ fsf) ?fdisjoints0 //.
+  rewrite (newE fsg i_g) -(hide_mapr fsf) ?fdisjoints0 //.
   rewrite /g /= maprE0 fE /= setmE => /negbTE ->.
   rewrite hideD // namesrE fsetD0 fdisjoint1s.
   have sub : names (s.1 x) `<=` names s by apply/names_fsubsetP; solve_supp.
@@ -605,8 +599,8 @@ rewrite ?in_fset1.
   rewrite ?bind_res_Restr ?elimr_eval_com.
   case ev2: (eval_com c2 s'' k)=> [rs''| |] //= [<-] {rs'}.
   rewrite in_fsetU => /norP [nin1 nin2].
-  rewrite -(hide_mapr _ fsf) ?fdisjoints0 // (IH _ _ _ ev2 nin2).
-  rewrite -(IH _ _ _ ev1 nin1) (maprE _ fsf) ?fdisjoint0s // fE.
+  rewrite -(hide_mapr fsf) ?fdisjoints0 // (IH _ _ _ ev2 nin2).
+  rewrite -(IH _ _ _ ev1 nin1) (maprE fsf) ?fdisjoint0s // fE.
   by apply: etrans (hiderE _ _ _) _; rewrite fsetU0.
 - rewrite in_fsetU; case: eval_expr=> // b ev /norP [nin1 nin2].
   by apply: IH; eauto; case: (b).
