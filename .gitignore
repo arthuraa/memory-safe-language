@@ -7,3 +7,4 @@
 CoqMakefile*
 .CoqMakefile.d
 .envrc
+.direnv/
