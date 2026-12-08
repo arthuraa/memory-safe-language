@@ -1,10 +1,14 @@
 * Compiling
 
 Requirements:
-- Coq 8.13
-- MathComp 1.12
-- Extructures 0.3.0 (https://github.com/arthuraa/extructures; coq-extructures on opam)
-- CoqUtils (https://github.com/arthuraa/coq-utils; commit 81eaf5b6c2ed58d230de0fe3ab1fc19e0c99e297)
+- Rocq 9.2
+- MathComp 2.6
+- Hierarchy Builder
+- Deriving 0.2 (https://github.com/arthuraa/deriving)
+- Extructures 0.6 (https://github.com/arthuraa/extructures)
+- rocq-nom (https://github.com/arthuraa/rocq-nom)
+
+The Nix flake provides all of these: run "nix develop" to get a shell.
 
 To compile just hit "make"
 

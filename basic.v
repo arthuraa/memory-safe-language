@@ -1,67 +1,41 @@
-Require Import Coq.Strings.String.
+From Stdlib Require Import String.
+
+From HB Require Import structures.
 
 From mathcomp Require Import
-  ssreflect ssrfun ssrbool ssrnat eqtype choice seq ssrnum ssrint ssralg bigop.
+  ssreflect ssrfun ssrbool ssrnat eqtype choice seq ssrint.
 
 From deriving Require Import deriving.
-From extructures Require Import ord fset fmap fperm.
+From extructures Require Import ord.
 
-From CoqUtils Require Import nominal.
+HB.instance Definition _ : hasOrd int := PcanHasOrd (@pickleK int).
+
+From mathcomp Require Import order ssrnum ssralg bigop.
+From extructures Require Import fset fmap fperm.
+
+From nominal Require Import nominal.
 
 Set Implicit Arguments.
 Unset Strict Implicit.
 Unset Printing Implicit Defensive.
 
-Section Basic.
+Declare Scope state_scope.
 
-Local Open Scope fset_scope.
-
-Definition int_ordMixin :=
-  @PcanOrdMixin int _ _ _ pickleK.
-
-Canonical int_ordType :=
-  Eval hnf in OrdType int int_ordMixin.
-Canonical int_nominalType :=
-  Eval hnf in [nominalType for int by //].
-Canonical int_trivialNominalType :=
-  Eval hnf in [trivialNominalType for int].
+HB.instance Definition _ := isTrivialNominal.Build int.
+HB.instance Definition _ := TrivialNominal_isRestriction.Build int.
 
 Inductive binop : Type :=
 | Add | Mul | Sub | Eq | Leq | And | Or.
 
-Definition nat_of_binop b :=
-  match b with
-  | Add => 0
-  | Mul => 1
-  | Sub => 2
-  | Eq  => 3
-  | Leq => 4
-  | And => 5
-  | Or  => 6
-  end.
-
-Definition binop_of_nat n :=
-  match n with
-  | 0 => Add
-  | 1 => Mul
-  | 2 => Sub
-  | 3 => Eq
-  | 4 => Leq
-  | 5 => And
-  | _ => Or
-  end.
-
-Lemma nat_of_binopK : cancel nat_of_binop binop_of_nat.
-Proof. by case. Qed.
-
-Definition binop_eqMixin := CanEqMixin nat_of_binopK.
-Canonical binop_eqType := Eval hnf in EqType binop binop_eqMixin.
-Definition binop_choiceMixin := CanChoiceMixin nat_of_binopK.
-Canonical binop_choiceType := Eval hnf in ChoiceType binop binop_choiceMixin.
-Definition binop_countMixin := CanCountMixin nat_of_binopK.
-Canonical binop_countType := Eval hnf in CountType binop binop_countMixin.
-Definition binop_ordMixin := CanOrdMixin nat_of_binopK.
-Canonical binop_ordType := Eval hnf in OrdType binop binop_ordMixin.
+Definition binop_indDef := [indDef for binop_rect].
+Canonical binop_indType := IndType binop binop_indDef.
+Definition binop_hasDecEq := [derive hasDecEq for binop].
+HB.instance Definition _ := binop_hasDecEq.
+Definition binop_hasChoice := [derive hasChoice for binop].
+HB.instance Definition _ := binop_hasChoice.
+Definition binop_hasOrd := [derive hasOrd for binop].
+HB.instance Definition _ := binop_hasOrd.
+HB.instance Definition _ := isTrivialNominal.Build binop.
 
 Inductive expr :=
 | Var of string
@@ -74,52 +48,15 @@ Inductive expr :=
 | Size of expr
 | Cast of expr.
 
-Fixpoint tree_of_expr e :=
-  match e with
-  | Var x => GenTree.Node 0 [:: GenTree.Leaf (pickle x)]
-  | Bool b => GenTree.Node 1 [:: GenTree.Leaf (pickle b)]
-  | Num n => GenTree.Node 2 [:: GenTree.Leaf (pickle n)]
-  | Binop b e1 e2 => GenTree.Node 3 [:: GenTree.Leaf (pickle b);
-                                        tree_of_expr e1; tree_of_expr e2]
-  | Neg e => GenTree.Node 4 [:: tree_of_expr e]
-  | ENil => GenTree.Node 5 [::]
-  | Offset e => GenTree.Node 6 [:: tree_of_expr e]
-  | Size e => GenTree.Node 7 [:: tree_of_expr e]
-  | Cast e => GenTree.Node 8 [:: tree_of_expr e]
-  end.
-
-Fixpoint expr_of_tree t :=
-  match t with
-  | GenTree.Node 0 [:: GenTree.Leaf x & _] => Var (odflt String.EmptyString (unpickle x))
-  | GenTree.Node 1 [:: GenTree.Leaf b & _] => Bool (odflt true (unpickle b))
-  | GenTree.Node 2 [:: GenTree.Leaf n & _ ] => Num (odflt (0 : int) (unpickle n))
-  | GenTree.Node 3 [:: GenTree.Leaf b, e1, e2 & _ ] =>
-    Binop (odflt Add (unpickle b)) (expr_of_tree e1) (expr_of_tree e2)
-  | GenTree.Node 4 [:: e & _] => Neg (expr_of_tree e)
-  | GenTree.Node 5 _ => ENil
-  | GenTree.Node 6 [:: e & _] => Offset (expr_of_tree e)
-  | GenTree.Node 7 [:: e & _] => Size (expr_of_tree e)
-  | GenTree.Node 8 [:: e & _] => Cast (expr_of_tree e)
-  | _ => Var String.EmptyString
-  end.
-
-Lemma tree_of_exprK : cancel tree_of_expr expr_of_tree.
-Proof.
-rewrite /expr_of_tree [@unpickle]lock.
-by elim=> /= [x|b|n|b e1 -> e2 ->|e -> | |e ->|e ->|e ->] //;
-rewrite -lock pickleK.
-Qed.
-
-Definition expr_eqMixin := CanEqMixin tree_of_exprK.
-Canonical expr_eqType := Eval hnf in EqType expr expr_eqMixin.
-Definition expr_choiceMixin := CanChoiceMixin tree_of_exprK.
-Canonical expr_choiceType := Eval hnf in ChoiceType expr expr_choiceMixin.
-Definition expr_countMixin := CanCountMixin tree_of_exprK.
-Canonical expr_countType := Eval hnf in CountType expr expr_countMixin.
-Definition expr_ordMixin := PcanOrdMixin (@pickleK expr_countType).
-Canonical expr_ordType := Eval hnf in OrdType expr expr_ordMixin.
-Canonical expr_nominalType := Eval hnf in [nominalType for expr by //].
-Canonical expr_trivialNominalType := Eval hnf in [trivialNominalType for expr].
+Definition expr_indDef := [indDef for expr_rect].
+Canonical expr_indType := IndType expr expr_indDef.
+Definition expr_hasDecEq := [derive hasDecEq for expr].
+HB.instance Definition _ := expr_hasDecEq.
+Definition expr_hasChoice := [derive hasChoice for expr].
+HB.instance Definition _ := expr_hasChoice.
+Definition expr_hasOrd := [derive hasOrd for expr].
+HB.instance Definition _ := expr_hasOrd.
+HB.instance Definition _ := isTrivialNominal.Build expr.
 
 Inductive com : Type :=
 | Assn of string & expr
@@ -132,66 +69,19 @@ Inductive com : Type :=
 | If of expr & com & com
 | While of expr & com.
 
-Fixpoint tree_of_com c :=
-  match c with
-  | Assn x e => GenTree.Node 0 [:: GenTree.Leaf (pickle x); GenTree.Leaf (pickle e)]
-  | Load x e => GenTree.Node 1 [:: GenTree.Leaf (pickle x); GenTree.Leaf (pickle e)]
-  | Store e1 e2 => GenTree.Node 2 [:: GenTree.Leaf (pickle e1); GenTree.Leaf (pickle e2)]
-  | Alloc x e => GenTree.Node 3 [:: GenTree.Leaf (pickle x); GenTree.Leaf (pickle e)]
-  | Free e => GenTree.Node 4 [:: GenTree.Leaf (pickle e)]
-  | Skip => GenTree.Node 5 [::]
-  | Seq c1 c2 => GenTree.Node 6 [:: tree_of_com c1; tree_of_com c2]
-  | If e c1 c2 => GenTree.Node 7 [:: GenTree.Leaf (pickle e);
-                                     tree_of_com c1;
-                                     tree_of_com c2]
-  | While e c => GenTree.Node 8 [:: GenTree.Leaf (pickle e); tree_of_com c]
-  end.
-
-Fixpoint com_of_tree t :=
-  let var x := odflt String.EmptyString (unpickle x) in
-  let exp e := odflt (Num 0) (unpickle e) in
-  match t with
-  | GenTree.Node 0 [:: GenTree.Leaf x; GenTree.Leaf e] => Assn (var x) (exp e)
-  | GenTree.Node 1 [:: GenTree.Leaf x; GenTree.Leaf e] => Load (var x) (exp e)
-  | GenTree.Node 2 [:: GenTree.Leaf e1; GenTree.Leaf e2] => Store (exp e1) (exp e2)
-  | GenTree.Node 3 [:: GenTree.Leaf x; GenTree.Leaf e] => Alloc (var x) (exp e)
-  | GenTree.Node 4 [:: GenTree.Leaf e] => Free (exp e)
-  | GenTree.Node 5 [::] => Skip
-  | GenTree.Node 6 [:: c1; c2] => Seq (com_of_tree c1) (com_of_tree c2)
-  | GenTree.Node 7 [:: GenTree.Leaf e; c1; c2] => If (exp e) (com_of_tree c1) (com_of_tree c2)
-  | GenTree.Node 8 [:: GenTree.Leaf e; c] => While (exp e) (com_of_tree c)
-  | _ => Skip
-  end.
-
-Lemma tree_of_comK : cancel tree_of_com com_of_tree.
-Proof.
-elim=> [x e|x e|e1 e2|x e|e| |c1 IH1 c2 IH2|e c1 IH1 c2 IH2|e c IH] //=;
-rewrite ?pickleK ?IH ?IH1 ?IH2 //; f_equal;
-by apply: Some_inj; rewrite -[RHS]pickleK.
-Qed.
-
-Definition com_eqMixin := CanEqMixin tree_of_comK.
-Canonical com_eqType := Eval hnf in EqType com com_eqMixin.
-Definition com_choiceMixin := CanChoiceMixin tree_of_comK.
-Canonical com_choiceType := Eval hnf in ChoiceType com com_choiceMixin.
-Definition com_countMixin := CanCountMixin tree_of_comK.
-Canonical com_countType := Eval hnf in CountType com com_countMixin.
-Definition com_ordMixin := PcanOrdMixin (@pickleK com_countType).
-Canonical com_ordType := Eval hnf in OrdType com com_ordMixin.
-Canonical com_nominalType := Eval hnf in [nominalType for com by //].
-Canonical com_trivialNominalType := Eval hnf in [trivialNominalType for com].
+Definition com_indDef := [indDef for com_rect].
+Canonical com_indType := IndType com com_indDef.
+Definition com_hasDecEq := [derive hasDecEq for com].
+HB.instance Definition _ := com_hasDecEq.
+Definition com_hasChoice := [derive hasChoice for com].
+HB.instance Definition _ := com_hasChoice.
+Definition com_hasOrd := [derive hasOrd for com].
+HB.instance Definition _ := com_hasOrd.
+HB.instance Definition _ := isTrivialNominal.Build com.
 
 (** Type of pointers. [name] corresponds to an atom, in the nominal set
     sense. *)
 Definition ptr := (name * int)%type.
-
-(* FIXME: If we don't declare these, then many lemmas on partial maps do not
-   work when applied to heaps.  The file structured.v contains some examples. *)
-
-Canonical ptr_eqType := Eval hnf in [eqType of ptr].
-Canonical ptr_choiceType := Eval hnf in [choiceType of ptr].
-Canonical ptr_ordType := Eval hnf in [ordType of ptr].
-Canonical ptr_nominalType := Eval hnf in [nominalType of ptr].
 
 (** Pointers values contain an additional immutable size field, initialized at
     allocation time. *)
@@ -201,35 +91,20 @@ Inductive value :=
 | VPtr  of ptr & int
 | VNil.
 
-Definition sum_of_value v :=
-  match v with
-  | VBool b => inl b
-  | VNum n => inr (inl n)
-  | VPtr p sz => inr (inr (inl (p, sz)))
-  | VNil => inr (inr (inr tt))
-  end.
+Definition value_indDef := [indDef for value_rect].
+Canonical value_indType := IndType value value_indDef.
+Definition value_hasDecEq := [derive hasDecEq for value].
+HB.instance Definition _ := value_hasDecEq.
+Definition value_hasChoice := [derive hasChoice for value].
+HB.instance Definition _ := value_hasChoice.
+Definition value_hasOrd := [derive hasOrd for value].
+HB.instance Definition _ := value_hasOrd.
+Definition value_hasIndDecNominal := [derive hasIndDecNominal for value].
+HB.instance Definition _ := value_hasIndDecNominal.
 
-Definition value_of_sum v :=
-  match v with
-  | inl b => VBool b
-  | inr (inl n) => VNum n
-  | inr (inr (inl (p, sz))) => VPtr p sz
-  | inr (inr (inr tt)) => VNil
-  end.
+Section Basic.
 
-Lemma sum_of_valueK : cancel sum_of_value value_of_sum.
-Proof. by case. Qed.
-Lemma value_of_sumK : cancel value_of_sum sum_of_value.
-Proof. by do ![case=>//]. Qed.
-Definition value_eqMixin := CanEqMixin sum_of_valueK.
-Canonical value_eqType := Eval hnf in EqType value value_eqMixin.
-Definition value_choiceMixin := CanChoiceMixin sum_of_valueK.
-Canonical value_choiceType := Eval hnf in ChoiceType value value_choiceMixin.
-Definition value_ordMixin := CanOrdMixin sum_of_valueK.
-Canonical value_ordType := Eval hnf in OrdType value value_ordMixin.
-Definition value_nominalMixin := BijNominalMixin sum_of_valueK value_of_sumK.
-Canonical value_nominalType :=
-  Eval hnf in NominalType value value_nominalMixin.
+Local Open Scope fset_scope.
 
 Lemma renamevE pm v :
   rename pm v =
@@ -248,20 +123,24 @@ Lemma namesvE v :
   | _ => fset0
   end.
 Proof.
-by case: v=> [b|n|[i n] ?|] //=; rewrite -2![RHS]fsetU0.
+case: v=> [b|k|[i k] sz|] //.
+- by rewrite (_ : names (VBool b) = names b `|` fset0) // namesT fsetU0.
+- by rewrite (_ : names (VNum k) = names k `|` fset0) // namesT fsetU0.
+rewrite (_ : names (VPtr (i, k) sz) = names (i, k) `|` (names sz `|` fset0)) //.
+by rewrite namespE /= namesnE !namesT !fsetU0.
 Qed.
 
-Global Instance VBool_eqvar : {eqvar VBool}.
-Proof. by move=> s b _ <-. Qed.
+Global Instance VBool_eqvar : Equivariant VBool.
+Proof. solve_equivariant. Qed.
 
-Global Instance VNum_eqvar : {eqvar VNum}.
-Proof. by move=> s n _ <-. Qed.
+Global Instance VNum_eqvar : Equivariant VNum.
+Proof. solve_equivariant. Qed.
 
-Global Instance VPtr_eqvar : {eqvar VPtr}.
-Proof. by move=> s p _ <-; finsupp. Qed.
+Global Instance VPtr_eqvar : Equivariant VPtr.
+Proof. solve_equivariant. Qed.
 
-Global Instance VNil_eqvar : {eqvar VNil}.
-Proof. by []. Qed.
+Global Instance VNil_eqvar : Equivariant VNil.
+Proof. solve_equivariant. Qed.
 
 Notation locals := {fmap string -> value}.
 Notation heap := {fmap ptr -> value}.
@@ -273,7 +152,7 @@ Definition mkblock (b : name) vs : heap :=
                  (mkfmapfp (fun i => if i is Posz n then
                                        Some (nth VNil vs n)
                                      else None)
-                           [seq Posz n | n <- iota 0 (size vs)])).
+                           (fset [seq Posz n | n <- iota 0 (size vs)]))).
 
 Lemma mkblockE p b vs :
   mkblock b vs p =
@@ -285,19 +164,21 @@ Lemma mkblockE p b vs :
   else None.
 Proof.
 rewrite /mkblock uncurrymE setmE.
-case: ifP=> //= _; rewrite mkfmapfpE.
+case: ifP=> //= _; rewrite mkfmapfpE in_fset.
 case: p.2=> [n|n] /=.
-  rewrite mem_map; last by move=> ?? [->].
-  by rewrite mem_iota /= add0n.
+  have inj : injective Posz by move=> ?? [].
+  by rewrite (mem_map inj) mem_iota leq0n add0n.
 by case: ifP.
 Qed.
 
-Global Instance mkblock_eqvar : {eqvar mkblock}.
+Global Instance mkblock_eqvar : Equivariant mkblock.
 Proof.
-move=> s i _ <- vs _ <-.
-eapply getm_nomR => - [i' [n|n]] _ <-; rewrite !mkblockE /=; last by finsupp.
-(* FIXME: All this rewriting should not be needed *)
-rewrite -[size (rename s vs)]size_eqvar renameT; finsupp.
+apply/eqvarIf2 => s b vs; apply/eq_fmap => p.
+rewrite renamemE !mkblockE; case: p => [i k] /=.
+rewrite [rename s^-1%fperm k]renameT -(inj_eq (@rename_inj _ s)) renameKV.
+case: (i == rename s b) => //; case: k => // n.
+rewrite renamesE size_map; case: ifP => // n_vs.
+by rewrite renameoE /= (nth_map VNil).
 Qed.
 
 Definition eval_binop b v1 v2 :=
@@ -386,29 +267,30 @@ End Result.
 Arguments Error {_}.
 Arguments NotYet {_}.
 
-Definition result_eqMixin (T : eqType) :=
-  CanEqMixin (@sum_of_resultK T).
-Canonical result_eqType (T : eqType) :=
-  Eval hnf in EqType (result T) (result_eqMixin T).
-Definition result_choiceMixin (T : choiceType) :=
-  CanChoiceMixin (@sum_of_resultK T).
-Canonical result_choiceType (T : choiceType) :=
-  Eval hnf in ChoiceType (result T) (result_choiceMixin T).
-Definition result_ordMixin (T : ordType) :=
-  CanOrdMixin (@sum_of_resultK T).
-Canonical result_ordType (T : ordType) :=
-  Eval hnf in OrdType (result T) (result_ordMixin T).
-Definition result_nominalMixin (T : nominalType) :=
-  BijNominalMixin (@sum_of_resultK T) (@result_of_sumK T).
-Canonical result_nominalType (T : nominalType) :=
-  Eval hnf in NominalType (result T) (result_nominalMixin T).
+Definition result_indDef T := [indDef for @result_rect T].
+Canonical result_indType T := IndType (result T) (result_indDef T).
+Definition result_hasDecEq (T : eqType) := [derive hasDecEq for result T].
+HB.instance Definition _ (T : eqType) := result_hasDecEq T.
+Definition result_hasChoice (T : choiceType) := [derive hasChoice for result T].
+HB.instance Definition _ (T : choiceType) := result_hasChoice T.
+Definition result_hasOrd (T : ordType) := [derive hasOrd for result T].
+HB.instance Definition _ (T : ordType) := result_hasOrd T.
+Definition result_hasIndDecNominal (T : decNominalType) :=
+  [derive hasIndDecNominal for result T].
+HB.instance Definition _ (T : decNominalType) := result_hasIndDecNominal T.
 
 Section Nominal.
 
-Variable T : nominalType.
+Variable T : decNominalType.
 
-Global Instance Done_eqvar : {eqvar @Done T}.
-Proof. by move=> s x _ <-. Qed.
+Global Instance Done_eqvar : Equivariant (@Done T).
+Proof. solve_equivariant. Qed.
+
+Global Instance Error_eqvar : Equivariant (@Error T).
+Proof. solve_equivariant. Qed.
+
+Global Instance NotYet_eqvar : Equivariant (@NotYet T).
+Proof. solve_equivariant. Qed.
 
 Lemma renameresE pm (r : result T) :
   rename pm r =
@@ -421,7 +303,10 @@ Proof. by case: r. Qed.
 
 Lemma namesresE (r : result T) :
   names r = if r is Done x then names x else fset0.
-Proof. by case: r. Qed.
+Proof.
+case: r=> [x| |] //.
+by rewrite (_ : names (Done x) = names x `|` fset0) // fsetU0.
+Qed.
 
 End Nominal.
 
@@ -436,18 +321,25 @@ Definition hide_result A (r : result T) :=
   | NotYet => NotYet
   end.
 
-Lemma hide_result_law : Restriction.law hide_result.
-Proof.
-rewrite /hide_result; constructor.
-- move=> s A _ <- [x| |] _ <- //=; finsupp.
-- by move=> A [x| |] //; rewrite hideI.
-- by move=> ?? [x| |] //; rewrite hideU.
-- by move=> [x| |] //; rewrite hide0.
-by move=> ? [x| |] /=; rewrite ?hideP ?fdisjoints0.
-Qed.
+Lemma hide_result_eqvar : Equivariant hide_result.
+Proof. solve_equivariant. Qed.
 
-Definition result_restrMixin := RestrMixin hide_result_law.
-Canonical result_restrType := RestrType (result T) result_restrMixin.
+Lemma hide_resultI A r : hide_result A r = hide_result (A `&` names r) r.
+Proof. by case: r => [x| |] //=; rewrite namesresE -hideI. Qed.
+
+Lemma hide_resultU A1 A2 r :
+  hide_result A1 (hide_result A2 r) = hide_result (A1 `|` A2) r.
+Proof. by case: r => [x| |] //=; rewrite hideU. Qed.
+
+Lemma hide_result0 r : hide_result fset0 r = r.
+Proof. by case: r => [x| |] //=; rewrite hide0. Qed.
+
+Lemma hide_resultP A r : A `#` names (hide_result A r).
+Proof. by case: r => [x| |]; rewrite namesresE ?hideP ?fdisjoints0. Qed.
+
+HB.instance Definition _ :=
+  DecNominal_isRestriction.Build (result T) hide_result_eqvar
+    hide_resultI hide_resultU hide_result0 hide_resultP.
 
 End Restriction.
 
@@ -538,7 +430,7 @@ Fixpoint vars_e e :=
   | Var x => fset1 x
   | Bool _ => fset0
   | Num _ => fset0
-  | Binop _ e1 e2 => vars_e e1 :|: vars_e e2
+  | Binop _ e1 e2 => vars_e e1 `|` vars_e e2
   | ENil => fset0
   | Neg e => vars_e e
   | Offset e => vars_e e
@@ -548,15 +440,15 @@ Fixpoint vars_e e :=
 
 Fixpoint vars_c c :=
   match c with
-  | Assn x e => x |: vars_e e
-  | Load x e => x |: vars_e e
-  | Store e e' => vars_e e :|: vars_e e'
-  | Alloc x e => x |: vars_e e
+  | Assn x e => x |` vars_e e
+  | Load x e => x |` vars_e e
+  | Store e e' => vars_e e `|` vars_e e'
+  | Alloc x e => x |` vars_e e
   | Free e => vars_e e
   | Skip => fset0
-  | Seq c1 c2 => vars_c c1 :|: vars_c c2
-  | If e ct ce => vars_e e :|: vars_c ct :|: vars_c ce
-  | While e c => vars_e e :|: vars_c c
+  | Seq c1 c2 => vars_c c1 `|` vars_c c2
+  | If e ct ce => vars_e e `|` vars_c ct `|` vars_c ce
+  | While e c => vars_e e `|` vars_c c
   end.
 
 (** Potentially modified variables in a command. *)
@@ -569,8 +461,8 @@ Fixpoint mod_vars_c c :=
   | Alloc x _  => fset1 x
   | Free _     => fset0
   | Skip       => fset0
-  | Seq c1 c2  => mod_vars_c c1 :|: mod_vars_c c2
-  | If _ c1 c2 => mod_vars_c c1 :|: mod_vars_c c2
+  | Seq c1 c2  => mod_vars_c c1 `|` mod_vars_c c2
+  | If _ c1 c2 => mod_vars_c c1 `|` mod_vars_c c2
   | While _ c  => mod_vars_c c
   end.
 
@@ -605,7 +497,7 @@ Qed.
 Lemma mod_vars_c_subset c : fsubset (mod_vars_c c) (vars_c c).
 Proof.
 elim: c=> [x e|x e|e e'|x e|e| |c1 IH1 c2 IH2|e c1 IH1 c2 IH2|e c IH] /=;
-rewrite ?fsub0set ?fsub1set ?in_fsetU1 ?eqxx //.
+rewrite ?fsub0set ?fsub1set ?in_fset1U ?eqxx //.
 - by rewrite fsetUSS.
 - by rewrite -fsetUA; apply: fsubsetU; rewrite fsetUSS // orbT.
 by rewrite fsubsetU // IH orbT.
@@ -630,28 +522,39 @@ Qed.
 Lemma eval_binop_names b v1 v2 :
   fsubset (names (eval_binop b v1 v2)) (names (v1, v2)).
 Proof.
-case: b v1 v2=> [] [b1|n1|p1 sz1|] [b2|n2|p2 sz2|] //=;
-  try by rewrite fsub0set.
-- by rewrite fsubsetU //= !namesvE fsubsetxx orbT.
-- by rewrite fsubsetU //= !namesvE fsubsetxx.
-by rewrite fsubsetU //= !namesvE fsubsetxx.
+by case: b v1 v2=> [] [b1|n1|p1 sz1|] [b2|n2|p2 sz2|];
+rewrite namespE /= !namesvE ?fsub0set ?fsubsetUl ?fsubsetUr.
 Qed.
 
 Lemma eval_expr_names cast ls e :
   fsubset (names (eval_expr cast e ls)) (names ls).
 Proof.
-elim: e=> [x|b|n|b e1 IH1 e2 IH2|e IH| |e IH|e IH|e IH] //=;
-  try by rewrite fsub0set.
-- case get_x: (ls x) => [[b|n|p|]|] //=; try by rewrite fsub0set.
-  apply/fsubsetP=> i; rewrite namesvE => /fset1P -> {i}.
-  apply/namesmP; eapply PMFreeNamesVal; eauto.
-  by rewrite namesvE; apply/namesnP.
-- by rewrite (fsubset_trans (eval_binop_names b _ _)) // fsubUset IH1 IH2.
-- by case: eval_expr => // *; rewrite fsub0set.
-- by case: eval_expr => // *; rewrite fsub0set.
-- by case: eval_expr => // *; rewrite fsub0set.
+elim: e=> [x|b|n|b e1 IH1 e2 IH2|e IH| |e IH|e IH|e IH] /=;
+  try by rewrite namesvE fsub0set.
+- case get_x: (ls x) => [v|] /=; last by rewrite namesvE fsub0set.
+  apply/fsubsetP=> i i_v; apply/namesmP; exists x; first by rewrite mem_domm get_x.
+  by rewrite get_x in_fsetU [names (Some v)]/= i_v orbT.
+- rewrite (fsubset_trans (eval_binop_names b _ _)) // namespE /=.
+  by rewrite fsubUset IH1 IH2.
+- by case: eval_expr => *; rewrite namesvE fsub0set.
+- by case: eval_expr => *; rewrite namesvE fsub0set.
+- by case: eval_expr => *; rewrite namesvE fsub0set.
 case: cast IH=> //.
-by case: (eval_expr _ _ _)=> [b|n|p|]; rewrite fsub0set.
+by case: (eval_expr _ _ _)=> *; rewrite namesvE fsub0set.
+Qed.
+
+(* Not provided by rocq-nom. *)
+Lemma namesmE (T S : decNominalOrdType) (m : {fmap T -> S}) :
+  names m = names (domm m) `|` names (codomm m).
+Proof.
+apply/eq_fset=> n; apply/namesmP/fsetUP.
+- case=> x x_dom; case/dommP: (x_dom) => y mx.
+  rewrite mx in_fsetU => /orP [nx|ny]; [left|right]; apply/namesfsP.
+    by exists x.
+  by exists y => //; apply/codommP; exists x.
+case=> [/namesfsP [x x_dom nx]|/namesfsP [y /codommP [x mx] ny]].
+  by exists x; rewrite // in_fsetU nx.
+by exists x; [apply/dommP; exists y|rewrite mx in_fsetU ny orbT].
 Qed.
 
 Lemma domm_mkblock i vs :
@@ -711,7 +614,7 @@ Lemma names_codomm_mkblock i vs :
 Proof. by rewrite codomm_mkblock names_fset. Qed.
 
 Lemma names_mkblock i vs :
-  names (mkblock i vs) = if nilp vs then fset0 else i |: names vs.
+  names (mkblock i vs) = if nilp vs then fset0 else i |` names vs.
 Proof.
 rewrite namesmE names_domm_mkblock names_codomm_mkblock.
 case: vs=> //=.
@@ -719,9 +622,9 @@ by rewrite fset0U namessE.
 Qed.
 
 Lemma names_mkblock_fsubset i vs :
-  fsubset (names (mkblock i vs)) (i |: names vs).
+  fsubset (names (mkblock i vs)) (i |` names vs).
 Proof.
-by rewrite names_mkblock fun_if if_arg fsub0set fsubsetxx if_same.
+by rewrite names_mkblock fun_if if_arg fsub0set fsubset_refl if_same.
 Qed.
 
 Lemma fdisjoint_names_domm h1 h2 :
@@ -748,20 +651,20 @@ case=> [x e|x e|e e'|x e|e| |c1 c2|e c1 c2|e c] /=;
 rewrite ?fsubU1set ?fsubUset.
 - case/andP=> [Px Pe] [<-]; rewrite domm_set /=.
   apply/eqP; rewrite eqEfsubset; apply/andP; split.
-    by rewrite fsubU1set Px fsubsetxx.
+    by rewrite fsubU1set Px fsubset_refl.
   by rewrite fsubsetUr.
 - case/andP=> [Px Pe].
   case: eval_expr => // p sz; case: getm=> [v|] //= [<-] {s'}.
   rewrite domm_set.
   apply/eqP; rewrite eqEfsubset; apply/andP; split.
-    by rewrite fsubU1set Px fsubsetxx.
+    by rewrite fsubU1set Px fsubset_refl.
   by rewrite fsubsetUr.
 - case/andP=> Pe Pe'.
   by case: eval_expr => // p sz; rewrite /updm; case: getm=> [v|] //= [<-] {s'}.
 - case: eval_expr => [|[n|]| |] // /andP [Px Pe] [<-] /=.
   rewrite domm_set.
   apply/eqP; rewrite eqEfsubset; apply/andP; split; last exact: fsubsetUr.
-  by rewrite fsubUset fsubsetxx andbT fsub1set.
+  by rewrite fsubUset fsubset_refl andbT fsub1set.
 - case: eval_expr => // p sz.
   by have [|]:= altP eqP=> // _; case: ifP=> //= in_h1 sub [<-] {s'}.
 - by move=> _ [<-] {s'}.
@@ -782,5 +685,5 @@ Arguments NotYet {_}.
 
 Infix "∪" := stateu (at level 40, left associativity) : state_scope.
 
-Instance stateu_eqvar : {eqvar stateu}.
-Proof. by rewrite /stateu; finsupp. Qed.
+Global Instance stateu_eqvar : Equivariant stateu.
+Proof. solve_equivariant. Qed.

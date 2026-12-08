@@ -1,11 +1,14 @@
-Require Import Coq.Strings.String.
+From Stdlib Require Import String.
+
+From HB Require Import structures.
 
 From mathcomp Require Import
-  ssreflect ssrfun ssrbool ssrnat eqtype choice seq ssrnum ssrint ssralg bigop.
+  ssreflect ssrfun ssrbool ssrnat eqtype choice seq order ssrnum ssrint ssralg
+  bigop.
 From deriving Require Import deriving.
 From extructures Require Import ord fset fmap ffun fperm.
 
-From CoqUtils Require Import nominal.
+From nominal Require Import nominal.
 
 From memsafe Require Import basic.
 
@@ -33,36 +36,33 @@ Definition vars_s s := domm s.1.
 
 Definition objs s := names (domm s.2).
 
-Instance vars_s_eqvar : {eqvar vars_s}.
-Proof. by rewrite /vars_s; finsupp. Qed.
+Global Instance vars_s_eqvar : Equivariant vars_s.
+Proof. rewrite /vars_s; solve_equivariant. Qed.
 
-Instance objs_eqvar : {eqvar objs}.
-Proof. by rewrite /objs; finsupp. Qed.
+Global Instance objs_eqvar : Equivariant objs.
+Proof. rewrite /objs; solve_equivariant. Qed.
 
-Lemma objs_names s : fsubset (objs s) (names s).
-Proof. eapply nom_finsuppP; finsupp. Qed.
+Lemma objs_names s : objs s `<=` names s.
+Proof. by apply/names_fsubsetP; rewrite /objs; solve_supp. Qed.
 
-Lemma objsU s1 s2 : objs (s1 ∪ s2) = objs s1 :|: objs s2.
+Lemma objsU s1 s2 : objs (s1 ∪ s2) = objs s1 `|` objs s2.
 Proof.
 case: s1 s2=> /= [ls1 h1] [ls2 h2].
 by rewrite /stateu /objs /= domm_union namesfsU.
 Qed.
 
 Lemma names_stateu s1 s2 :
-  fdisjoint (vars_s s1) (vars_s s2) ->
-  fdisjoint (objs s1) (objs s2) ->
-  names (s1 ∪ s2) = names s1 :|: names s2.
+  vars_s s1 `#` vars_s s2 ->
+  objs s1 `#` objs s2 ->
+  names (s1 ∪ s2) = names s1 `|` names s2.
 Proof.
 case: s1 s2 => /= [ls1 h1] [ls2 h2].
 rewrite /vars_s /objs /stateu !namespE /= => dis_v dis_o.
 rewrite namesm_union_disjoint // namesm_union_disjoint.
-  rewrite 2!fsetUA; congr fsetU.
-  by rewrite -2!fsetUA [_ :|: names h1]fsetUC.
-by apply: fdisjoint_names_domm.
+  by apply: fdisjoint_names_domm.
+rewrite 2!fsetUA; congr fsetU.
+by rewrite -2!fsetUA [_ `|` names h1]fsetUC.
 Qed.
-
-Lemma vars_sE A s : vars_s s = expose (mapr fset0 vars_s (hide A (Restr s))).
-Proof. by rewrite /vars_s maprE ?fdisjoint0s ?exposeE. Qed.
 
 Lemma renaming π s c k :
   exists π',
@@ -71,64 +71,58 @@ Lemma renaming π s c k :
 Proof.
 have [A1 eA1] := str.eval_basic_restr c s k.
 have [A2 eA2] := str.eval_basic_restr c (rename π s) k.
-move: eA2; rewrite -str.eval_com_eqvar {}eA1.
+move: eA2; rewrite -[c](renameT π) -[k](renameT π).
+rewrite -(rename_funEV3 str.eval_com_eqvar) {}eA1.
 case: eval_com => [s1'| |]; case: eval_com => //;
 try by exists 1%fperm; rewrite rename1.
-move=> s2' []; rewrite hide_eqvar Restr_eqvar  => /restr_eqP /= [π' _ [_ <-]].
-by exists (π' * π)%fperm; rewrite renameA.
+move=> s2'; rewrite renameresE (rename_funEV2 (Restr_eqvar _)).
+case=> /Restr_eqP [π' _ [_ <-]].
+by exists (π' * π)%fperm; rewrite renameresE renameA.
 Qed.
 
 Theorem frame_ok s1 s1' s2 c k :
-  fsubset (vars_c c) (vars_s s1) ->
-  fdisjoint (vars_s s1) (vars_s s2) -> (* This should not be necessary *)
-  fdisjoint (objs s1) (objs s2) ->
+  vars_c c `<=` vars_s s1 ->
+  vars_s s1 `#` vars_s s2 -> (* This should not be necessary *)
+  objs s1 `#` objs s2 ->
   eval_com true c s1 k = Done s1' ->
   exists2 π,
     eval_com true c (s1 ∪ s2) k = Done (rename π s1' ∪ s2)
-    & fdisjoint (objs (rename π s1')) (objs s2).
+    & objs (rename π s1') `#` objs s2.
 Proof.
 move=> sub dis_v dis_o ev.
-rewrite /vars_s -(eval_com_vars sub ev) in dis_v.
-have [A] := str.eval_basic_restr c s1 k; rewrite ev hideI namesrE.
-move: (_ :&: _) (fsubsetIr A (names s1'))=> /= {A} A subA ev'.
-have {sub} ev'' := str.frame_ok sub dis_o ev'.
+have [A] := str.eval_basic_restr c s1 k; rewrite ev => ev'.
+have ev'' := str.frame_ok sub dis_o ev'.
 have [A'] := str.eval_basic_restr c (s1 ∪ s2) k.
 rewrite ev''; case: eval_com=> // s' [] es'.
-move: es' ev''; rewrite [hide A' _]hideI namesrE.
-move: (_ :&: _) (fsubsetIr A' (names s'))=> /= {A'} A' subA'.
-move e: (hide A (Restr s1')) => /= s1''.
-case/(restrP (names s1 :|: names s2)): s1'' e => /= A'' s1'' disA'' subA''.
-move: disA''; rewrite fdisjointUl=> /andP [dis_s1_A'' dis_s2_A''].
-rewrite maprE //.
-case/restr_eqP=> /= π dis_π; rewrite (fsetIidPl subA'').
-rewrite (fsetIidPl subA).
-rewrite -{2 3}(renameK π s1').
-rewrite -namesrE in dis_π.
-move: (dis_π) subA ev' dis_o.
-rewrite -[fsubset _ _](renameT π) fsubset_eqvar (renamefsE _ (names s1')) -names_rename.
-rewrite -[hide A _](@renameJ _ π) // ?names_hider // hide_eqvar Restr_eqvar.
-move: dis_v; rewrite -[domm s1'.1](renameT π) domm_eqvar fst_eqvar.
-move: (rename π A) (rename π s1') => {A s1' dis_π ev} /= A s1' dis_v _ subA ev.
-move=> dis [e1 e2]; move: dis_s1_A'' dis_s2_A'' {subA''}.
-rewrite -{}e1 -{}e2 {A'' s1''}.
-move=> dis_s1_A dis_s2_A; case/restr_eqP=> /= π' dis_π'.
-rewrite (fsetIidPl subA').
-move=> [_ <-] {A' s' subA'} ev'.
-have dis_s1' : fdisjoint (objs s1') (objs s2).
-  have:= @str.eval_com_blocks (objs s2) s1 c k dis.
-  rewrite ev /= str.pbind_resE.
-  have: fdisjoint (names (objs s2)) A.
-    by apply: fdisjoint_trans dis_s2_A; eapply nom_finsuppP; finsupp.
-  move: (objs s2) => A' disA'.
-  by rewrite pbindrE //= namesfsnE.
-have e_s2 : rename π' s2 = s2.
-  rewrite names_stateu // in dis_π'.
-  rewrite renameJ //.
-  move: dis_π'; rewrite fsetDUl fdisjointUr=>/andP [_].
-  by move/fsetDidPl: dis_s2_A => ->.
-exists (π' * π)%fperm; rewrite ?stateu_eqvar renameA fperm_mulsK {π}.
-  by congr Done; congr stateu.
-by rewrite -e_s2 -objs_eqvar -[objs (rename _ _)]objs_eqvar -fdisjoint_eqvar.
+(* Choose a representation of the result whose bound names are fresh. *)
+move: ev' ev'' es'.
+case/(restrP (names s1 `|` names s2)) eA: (Restr A s1') => [A0 s1'' dis0 _].
+rewrite fdisjointUl in dis0; case/andP: dis0 => dis01 dis02.
+move=> ev' _.
+set g := (X in mapr X).
+have fsg : supp g (names s2) by rewrite /g; solve_supp.
+rewrite (maprE _ fsg) //= => e'.
+(* The variables and objects of the intermediate state *)
+have vars_s1'' : vars_s s1'' = vars_s s1.
+  have := @str.eval_com_vars s1 c k (fsubset_trans (mod_vars_c_subset c) sub).
+  set P := (X in str.pbind_res X).
+  have fsP : supp P (names s1) by rewrite /P; solve_supp.
+  by rewrite ev' str.pbind_resE (elimrT _ fsP).
+have objs_s1'' : objs s1'' `#` objs s2.
+  have := @str.eval_com_blocks (objs s2) s1 c k dis_o.
+  set P := (X in str.pbind_res X).
+  have fsP : supp P (names s2) by rewrite /P; solve_supp.
+  by rewrite ev' str.pbind_resE (elimrT _ fsP).
+case/Restr_eqP: eA => [π1 _ [_ e1]].
+case/Restr_eqP: e' => [π2 dis_π2 [_ e2]].
+have e_s2 : rename π2 s2 = s2.
+  rewrite names_stateu ?vars_s1'' // fsetDUl fdisjointUr in dis_π2.
+  have e : names s2 `\` A0 = names s2 by apply/fsetDidPl.
+  by case/andP: dis_π2 => _; rewrite e; apply: renameJ.
+exists (π2 * π1)%fperm.
+  by rewrite -renameA e1 -e2 (rename_funEV2 stateu_eqvar) e_s2.
+rewrite -renameA e1 -e_s2 -(rename_funEV objs_eqvar) -(rename_funEV objs_eqvar).
+by rewrite -(rename_funEV2 (fdisjoint_eqvar _)) objs_s1'' renameT.
 Qed.
 
 Theorem frame_loop s1 s2 c k :
@@ -174,8 +168,8 @@ Corollary noninterference s1 s21 s' s22 c k :
         fdisjoint (objs (rename π2 s1')) (objs s22) ].
 Proof.
 move=> sub dis_v1 dis_v2 dis_o1 dis_o2 eval_c.
-have dis_o1' : fdisjoint (objs s1) (objs s21).
-  apply: fdisjoint_trans; last exact: dis_o1.
+have dis_o1' : objs s1 `#` objs s21.
+  apply: fdisjointSl; last exact: dis_o1.
   exact: objs_names.
 case eval_c': (eval_com true c s1 k) => [s1'| |] //=.
 - exists s1'.

@@ -1,12 +1,15 @@
-Require Import Coq.Strings.String.
+From Stdlib Require Import String.
+
+From HB Require Import structures.
 
 From mathcomp Require Import
-  ssreflect ssrfun ssrbool ssrnat eqtype choice seq ssrnum ssrint ssralg bigop.
+  ssreflect ssrfun ssrbool ssrnat eqtype choice seq order ssrnum ssrint ssralg
+  bigop.
 
 From deriving Require Import deriving.
 From extructures Require Import ord fset fmap fperm.
 
-From CoqUtils Require Import nominal.
+From nominal Require Import nominal.
 
 From memsafe Require Import basic.
 
@@ -27,19 +30,19 @@ elim: k ls ls' h h' c => [|k IH] //= ls ls' h h'.
 case=> [x e|x e|e e'|x e|e| |c1 c2|e c1 c2|e c] //=.
 - rewrite fsubU1set=> /andP [Px Pe] [<- _]; rewrite domm_set.
   apply/eqP; rewrite eqEfsubset; apply/andP; split.
-    by rewrite fsubU1set Px fsubsetxx.
+    by rewrite fsubU1set Px fsubset_refl.
   by rewrite fsubsetUr.
 - case: eval_expr => // p sz; case: (h p)=> [v|] //=.
   rewrite fsubU1set=> /andP [Px Pe] [<- _]; rewrite domm_set.
   apply/eqP; rewrite eqEfsubset; apply/andP; split.
-    by rewrite fsubU1set Px fsubsetxx.
+    by rewrite fsubU1set Px fsubset_refl.
   by rewrite fsubsetUr.
 - case: eval_expr => // p sz; rewrite /updm; case: (h p)=> [v|] //=.
   by rewrite fsubUset=> /andP [Pe Pe'] [<- _].
 - case: eval_expr => // - [n|] //.
   rewrite fsubU1set=> /andP [Px Pe] [<- _]; rewrite domm_set.
   apply/eqP; rewrite eqEfsubset; apply/andP; split.
-    by rewrite fsubU1set Px fsubsetxx.
+    by rewrite fsubU1set Px fsubset_refl.
   by rewrite fsubsetUr.
 - case: eval_expr => // p sz.
   by case: ifP=> //= _; case: ifP=> //= _ _ [<-].
@@ -55,9 +58,9 @@ case: eval_expr=> // - [] P; apply: IH.
 by rewrite fsub0set.
 Qed.
 
-Let namesm_set (T S : nominalType) (m : {fmap T -> S}) (k : T) (x : S) :
-  fsubset (names (setm m k x)) (names m :|: names k :|: names x).
-Proof. eapply nom_finsuppP; finsupp. Qed.
+Let namesm_set (T S : decNominalOrdType) (m : {fmap T -> S}) (k : T) (x : S) :
+  names (setm m k x) `<=` names m `|` names k `|` names x.
+Proof. by apply/names_fsubsetP; solve_supp. Qed.
 
 Theorem weak_frame ls1 h1 ls2 h2 ls' h' safe c k :
   fsubset (vars_c c) (domm ls1) ->
@@ -69,7 +72,7 @@ Theorem weak_frame ls1 h1 ls2 h2 ls' h' safe c k :
     [/\ ls' = unionm ls1' ls2,
         h'  = unionm h1' h2,
         fdisjoint (domm ls1') (domm ls2) &
-        fsubset (names (ls1', h1') :&: (names h2))
+        fsubset (names (ls1', h1') `&` (names h2))
                 (names (ls1, h1))].
 Proof.
 elim: k ls1 h1 ls' h' c=> [//=|k IH] ls1 h1 ls' h' c.
@@ -83,7 +86,7 @@ case: c=> [x e|x e|e e'|x e|e| |c1 c2|e c1 c2|e c] //=.
   rewrite (fsubset_trans (fsetSI _ (namesm_set _ _ _))) // fsetU0.
   rewrite eval_expr_unionm // fsetIUl fsubUset fsubsetIl /=.
   rewrite (fsubset_trans (fsubsetIl _ _)) //.
-  by rewrite (fsubset_trans (eval_expr_names _ _ _)) // fsubsetxx.
+  by rewrite (fsubset_trans (eval_expr_names _ _ _)) // fsubset_refl.
 - (* Load *)
   rewrite fsubU1set=> /andP [Px sub] disl dish.
   rewrite eval_expr_unionm //.
@@ -95,9 +98,10 @@ case: c=> [x e|x e|e e'|x e|e| |c1 c2|e c1 c2|e c] //=.
     rewrite fsetIUl /= fsubUset; apply/andP; split.
       apply: (fsubset_trans (fsubsetIl _ _)).
       apply: (fsubset_trans (namesm_set _ _ _)).
-      rewrite fsetU0 fsetUSS // ?fsubsetxx //=.
-      apply/fsubsetP=> n Pn; apply/namesmP.
-      by eapply PMFreeNamesVal; eauto.
+      rewrite fsetU0 fsetUSS // ?fsubset_refl //=.
+      apply/fsubsetP=> n Pn; apply/namesmP; exists p.
+        by rewrite mem_domm get_p.
+      by rewrite get_p; apply/fsetUP; right; exact: Pn.
     by apply: fsubIset; rewrite fsubsetUr.
   move: (eval_expr_names safe ls1 e); rewrite eval_e namesvE fsub1set=> Pp.
   move/fdisjointP/(_ p.1): dish; rewrite in_fsetU /= Pp /= => /(_ erefl).
@@ -115,7 +119,8 @@ case: c=> [x e|x e|e e'|x e|e| |c1 c2|e c1 c2|e c] //=.
     apply/(fsubset_trans (namesm_set _ _ _)); rewrite 2!fsubUset.
     rewrite fsubsetUr /=; apply/andP; split.
       apply/fsubsetU/orP; right; apply/fsubsetP=> i Pi /=.
-      by apply/namesmP; eapply PMFreeNamesKey; eauto.
+      apply/namesmP; exists p; first by rewrite mem_domm get_p.
+      by rewrite in_fsetU Pi.
     by apply/(fsubset_trans (eval_expr_names _ _ _))/fsubsetUl.
   move: (eval_expr_names safe ls1 e); rewrite eval_e namesvE fsub1set=> Pp.
   move/fdisjointP/(_ p.1): dish; rewrite in_fsetU /= Pp /= => /(_ erefl).
@@ -146,12 +151,12 @@ case: c=> [x e|x e|e e'|x e|e| |c1 c2|e c1 c2|e c] //=.
   rewrite in_fsetU negb_or in_fsetU negb_or.
   case/and3P=> Fl Fh1 Fh2.
   rewrite namesm_union_disjoint 1?fsetIUl ?fdisjoint_names_domm //.
-    rewrite fsubUset fsubsetIl andbT names_mkblock names_nseq if_same.
-    by rewrite fun_if if_arg fsetU0 fset1I fset0I (negbTE Fh2) if_same fsub0set.
-  rewrite names_domm_mkblock.
-  case: ifP => _; first by rewrite fdisjoint0s.
-  rewrite fdisjointC fdisjoints1.
-  by apply: contra Fh1; rewrite in_fsetU => ->.
+    rewrite names_domm_mkblock.
+    case: ifP => _; first by rewrite fdisjoint0s.
+    rewrite fdisjoint_sym fdisjoints1.
+    by apply: contra Fh1; rewrite namesmE in_fsetU => ->.
+  rewrite fsubUset fsubsetIl andbT names_mkblock names_nseq namesvE if_same.
+  by rewrite fun_if if_arg fsetU0 fset1I fset0I (negbTE Fh2) if_same fsub0set.
 - (* Free *)
   move=> sub disl dish; rewrite eval_expr_unionm //.
   case eval_e: eval_expr=> [| |p|] //=.
@@ -164,8 +169,9 @@ case: c=> [x e|x e|e e'|x e|e| |c1 c2|e c1 c2|e c] //=.
   case get_p': (h1 p') => [v|] /=.
     move=> _ [<- <-]; exists ls1, (filterm (fun p'' _ => p''.1 != p.1) h1).
     split=> //.
-      rewrite filterm_union; last by apply fdisjoint_names_domm.
-      congr unionm; apply/eq_fmap=> p''; rewrite filtermE.
+      rewrite filterm_union; first by apply: fdisjoint_names_domm.
+      suff -> : filterm (fun (p'' : ptr) _ => p''.1 != p.1) h2 = h2 by [].
+      apply/eq_fmap=> p''; rewrite filtermE.
       case get_p'': (h2 p'')=> [v'|] //=.
       have [Pp'|] //= := altP eqP.
       have names_p: p.1 \in names (domm h1).
@@ -180,7 +186,7 @@ case: c=> [x e|x e|e e'|x e|e| |c1 c2|e c1 c2|e c] //=.
   case get_p'': (h2 p') => [v'|] //= _.
   move: (eval_expr_names safe ls1 e); rewrite eval_e namesvE.
   move=> /fsubsetP/(_ p.1); rewrite in_fset1 eqxx=> /(_ erefl) Pp'.
-  rewrite fdisjointC in dish; move/fdisjointP/(_ p.1): dish.
+  rewrite fdisjoint_sym in dish; move/fdisjointP/(_ p.1): dish.
   have h: p.1 \in names (domm h2).
     apply/namesfsP; exists p'; first by rewrite mem_domm get_p''.
     by rewrite Pp in_fsetU; apply/orP; left; apply/namesnP.
