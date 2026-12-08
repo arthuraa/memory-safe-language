@@ -54,7 +54,8 @@ Definition expr_hasDecEq := [derive hasDecEq for expr].
 HB.instance Definition _ := expr_hasDecEq.
 Definition expr_hasChoice := [derive hasChoice for expr].
 HB.instance Definition _ := expr_hasChoice.
-Definition expr_hasOrd := [derive hasOrd for expr].
+Definition expr_hasOrd : hasOrd expr.
+Proof. exact: [derive nored hasOrd for expr]. Qed.
 HB.instance Definition _ := expr_hasOrd.
 HB.instance Definition _ := isTrivialNominal.Build expr.
 
@@ -75,7 +76,8 @@ Definition com_hasDecEq := [derive hasDecEq for com].
 HB.instance Definition _ := com_hasDecEq.
 Definition com_hasChoice := [derive hasChoice for com].
 HB.instance Definition _ := com_hasChoice.
-Definition com_hasOrd := [derive hasOrd for com].
+Definition com_hasOrd : hasOrd com.
+Proof. exact: [derive nored hasOrd for com]. Qed.
 HB.instance Definition _ := com_hasOrd.
 HB.instance Definition _ := isTrivialNominal.Build com.
 
