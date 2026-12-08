@@ -101,18 +101,18 @@ rewrite fdisjointUl in dis0; case/andP: dis0 => dis01 dis02.
 move=> ev' _.
 set g := (X in mapr X).
 have fsg : supp g (names s2) by rewrite /g; solve_supp.
-rewrite (maprE _ fsg) //= => e'.
+rewrite (maprE fsg) //= => e'.
 (* The variables and objects of the intermediate state *)
 have vars_s1'' : vars_s s1'' = vars_s s1.
   have := @str.eval_com_vars s1 c k (fsubset_trans (mod_vars_c_subset c) sub).
   set P := (X in str.pbind_res X).
   have fsP : supp P (names s1) by rewrite /P; solve_supp.
-  by rewrite ev' str.pbind_resE (elimrT _ fsP).
+  by rewrite ev' str.pbind_resE (elimrT fsP).
 have objs_s1'' : objs s1'' `#` objs s2.
   have := @str.eval_com_blocks (objs s2) s1 c k dis_o.
   set P := (X in str.pbind_res X).
   have fsP : supp P (names s2) by rewrite /P; solve_supp.
-  by rewrite ev' str.pbind_resE (elimrT _ fsP).
+  by rewrite ev' str.pbind_resE (elimrT fsP).
 case/Restr_eqP: eA => [π1 _ [_ e1]].
 case/Restr_eqP: e' => [π2 dis_π2 [_ e2]].
 have e_s2 : rename π2 s2 = s2.

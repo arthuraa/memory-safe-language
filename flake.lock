@@ -57,11 +57,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796742046,
-        "narHash": "sha256-FMORsc5RlpTqhwMFVukpZJakyJEQeoDzjKjocaYXqo8=",
+        "lastModified": 1796749865,
+        "narHash": "sha256-FGEhVtgaeIenmZLD+MbGdyIluCLwk6CN5qlA9ps3Mlc=",
         "owner": "arthuraa",
         "repo": "rocq-nom",
-        "rev": "63e0488eb1ebc7ceb91cb966ced020ae1994c5c8",
+        "rev": "284c35d71f2bba3f4ce726173fa74f04a0ff07c4",
         "type": "github"
       },
       "original": {
